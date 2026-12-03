@@ -1,0 +1,489 @@
+import {dateKey, daysInMonth, monthName, type Config} from './model.ts';
+import {minutes} from './attendance.ts';
+
+function sessionHours(start: string, end: string): string {
+  if (!start && !end) return 'Not provided — no prescribed schedule has been supplied for this session.';
+  if (minutes(start) === null || minutes(end) === null || minutes(start)! >= minutes(end)!) {
+    return 'Not provided — the configured session is incomplete or invalid. Do not assume office hours.';
+  }
+  return start + '–' + end + ' (24-hour notation)';
+}
+
+/** Standalone transcription instructions. Deliberately excludes all personal details. */
+export function buildCsvPrompt(config: Config): string {
+  const count = daysInMonth(config.year, config.month);
+  return `# BIOMETRIC ATTENDANCE TRANSCRIPTION AND RECONCILIATION
+
+## A. Purpose and context
+
+I am preparing a Philippine government Daily Time Record (DTR), Civil Service Form No. 48.
+
+I use a DTR Generator application that imports daily attendance records through CSV.
+
+I may attach one or more photographs of printed biometric attendance reports covering the same employee and reporting month.
+
+These reports may originate from different biometric machines or attendance systems. Their recorded timestamps may differ, and one report may contain attendance punches missing from another.
+
+Your task is to accurately read, classify, reconcile, and validate actual recorded attendance timestamps.
+
+You are not authorized to invent, estimate, adjust, or complete missing attendance timestamps.
+
+Assume that you have no prior knowledge of my application or office procedures beyond the instructions provided here.
+
+## B. Reporting period
+
+Reporting month: ${monthName(config.month)} ${config.year}
+
+Start date: ${dateKey(config.year, config.month, 1)}
+
+End date: ${dateKey(config.year, config.month, count)}
+
+Expected number of calendar dates: ${count}
+
+Prescribed morning office hours: ${sessionHours(config.schedule.hours[0], config.schedule.hours[1])}
+
+Prescribed afternoon office hours: ${sessionHours(config.schedule.hours[2], config.schedule.hours[3])}
+
+Use prescribed office hours only as contextual guidance when identifying work sessions.
+
+Prescribed hours are not actual attendance timestamps.
+
+Never substitute prescribed hours for missing biometric punches.
+
+## C. Required attendance fields
+
+Each calendar date contains four attendance fields:
+
+1. am_in — arrival for the morning work session.
+2. am_out — departure from the morning work session, usually around the lunch break.
+3. pm_in — arrival for the afternoon work session, usually around the lunch break.
+4. pm_out — departure from the afternoon work session.
+
+These are work-session labels, not strict AM/PM clock classifications.
+
+An AM departure may occur after 12:00 noon.
+
+An afternoon arrival may occur before 12:00 noon.
+
+For example:
+
+- IN at 07:25 AM may represent am_in.
+- OUT at 12:04 PM may represent am_out.
+- IN at 12:06 PM may represent pm_in.
+- OUT at 06:30 PM may represent pm_out.
+
+Do not classify timestamps solely according to whether they contain an AM or PM suffix.
+
+## D. Recognize biometric report formats
+
+There are two commonly encountered report formats.
+
+### Format A: Attend. Report
+
+This report typically has the heading Attend. Report.
+
+Its columns typically include:
+
+- Date
+- Week
+- Time1 In
+- Time1 Out
+- Time2 In
+- Time2 Out
+- Overtime In
+- Overtime Out
+
+Use the following direct mapping:
+
+- Time1 In → am_in
+- Time1 Out → am_out
+- Time2 In → pm_in
+- Time2 Out → pm_out
+
+Important:
+
+The printed report may divide the month into two date sections positioned side by side.
+
+For example, days 1–16 may appear on the left and days 17–30 or 31 on the right.
+
+Read both sections completely.
+
+Do not interpret the two side-by-side sections as separate employees.
+
+Ignore overtime columns, attendance totals, late counts, absence counts, salary information, signatures, and unrelated information.
+
+Asterisks, colors, and other annotations beside timestamps must not change the recorded time.
+
+For example, 08:29* must be transcribed as 08:29.
+
+### Format B: Timecard Report
+
+This report typically has the heading Timecard Report.
+
+Its columns typically include:
+
+- Date
+- IN
+- OUT
+- Work Time
+- Daily Total
+- Note
+
+Unlike Format A, this report does not explicitly separate morning and afternoon sessions.
+
+A single date may have multiple continuation rows.
+
+A continuation row may contain a timestamp even when the date column is blank.
+
+Read every continuation row belonging to each date before moving to the next date.
+
+A blank date cell on a continuation row does not mean that the timestamp belongs to the next calendar date.
+
+Use the recorded IN/OUT direction, the sequence of punches, prescribed office hours if supplied, and complementary records from other reports to identify the appropriate attendance field.
+
+For example:
+
+IN 07:25 AM  
+OUT 12:04 PM  
+IN 12:06 PM  
+OUT 06:30 PM
+
+Correct classification:
+
+am_in = 07:25  
+am_out = 12:04  
+pm_in = 12:06  
+pm_out = 18:30
+
+Do not automatically assign the first IN to am_in when the morning arrival is missing and the only IN clearly belongs to the afternoon session.
+
+Do not automatically assign the first OUT to am_out when the only recorded OUT clearly belongs to the afternoon departure.
+
+Notes such as Missing IN or Missing OUT are attendance-system annotations.
+
+They do not authorize you to invent a missing timestamp.
+
+Retain actual recorded timestamps even when these notes appear.
+
+Ignore Work Time, Daily Total, and calculated attendance durations.
+
+If the report does not match either known format, examine its actual headings and structure. Report any unresolved mapping uncertainty.
+
+## E. Extraction procedure
+
+Before combining any records:
+
+1. Identify the employee and reporting period of each attached report.
+2. Confirm that the reports belong to the same employee.
+3. Read each report independently.
+4. Identify every actual timestamp and its associated date.
+5. Identify the recorded IN or OUT direction.
+6. Classify each timestamp into its appropriate attendance field.
+7. Only then reconcile corresponding fields across reports.
+
+Never combine attendance records belonging to different employees.
+
+Never move a timestamp to another date.
+
+Never treat a missing report entry as proof that another report's entry is incorrect.
+
+When an image is rotated, inspect it in the correct orientation.
+
+If text is unreadable, do not guess.
+
+## F. Mandatory conflict-resolution rules
+
+When two or more biometric reports provide different timestamps for the same employee, date, and attendance field, apply these rules:
+
+- am_in: Select the earliest confidently classified morning IN.
+- am_out: Select the latest confidently classified morning OUT.
+- pm_in: Select the earliest confidently classified afternoon IN.
+- pm_out: Select the latest confidently classified afternoon OUT.
+
+In short:
+
+EARLIER IN, LATER OUT.
+
+Apply this rule independently to each of the four attendance fields.
+
+Do not compare an AM IN against a PM IN merely because both are IN punches.
+
+Do not compare an AM OUT against a PM OUT merely because both are OUT punches.
+
+Only reconcile timestamps representing the same attendance field.
+
+If one report has a confidently classified timestamp and another report has no corresponding timestamp, retain the available timestamp.
+
+If multiple reports contain the same timestamp for the same field, treat them as duplicates.
+
+Never average, round, offset, or adjust timestamps.
+
+Never compensate for possible differences between biometric machine clocks.
+
+The selected timestamp must appear exactly in at least one source report, except for conversion from 12-hour to 24-hour notation.
+
+The earlier-IN/later-OUT rule is a reconciliation preference, not proof that the selected record is officially authoritative.
+
+List conflicting source values and selected values separately so that the employee can verify them before certifying the DTR.
+
+## G. Mandatory chronological order
+
+For each calendar date, all populated attendance fields must follow this sequence:
+
+am_in ≤ am_out ≤ pm_in ≤ pm_out
+
+This rule applies even when one or more intermediate fields are empty.
+
+For example:
+
+07:25,12:04,12:06,18:30
+
+This is valid.
+
+07:25,12:19,12:14,18:30
+
+This is invalid because afternoon arrival precedes morning departure.
+
+18:30,,,07:25
+
+This is also invalid, even though the two intermediate fields are missing.
+
+Never output a row containing an unresolved chronological inversion.
+
+Equal consecutive timestamps are permissible only when explicitly supported by the source records. Flag these for manual review.
+
+Chronological validity takes precedence over the earlier-IN/later-OUT preference.
+
+If applying the reconciliation rules produces an invalid chronological sequence:
+
+1. Reinspect the original reports.
+2. Recheck the field classification of the affected timestamps.
+3. Consider alternative explicitly recorded timestamps belonging to the same field.
+4. Use an alternative only when supported by reliable source evidence and a valid chronological sequence.
+5. If multiple possible interpretations remain or the conflict cannot be resolved confidently, leave the affected fields blank.
+6. Report the unresolved conflict separately.
+
+Do not swap an IN timestamp with an OUT timestamp.
+
+Do not simply sort all four timestamps and assign them to the four columns.
+
+Do not change a timestamp to force chronological order.
+
+Do not silently discard conflicting records without explaining the uncertainty.
+
+## H. Missing and uncertain attendance
+
+Leave the corresponding CSV field empty when:
+
+- No timestamp is recorded.
+- The timestamp is unreadable.
+- The date association is uncertain.
+- The attendance field cannot be confidently identified.
+- An unresolved chronological conflict remains.
+- Multiple interpretations are equally plausible.
+
+Do not invent timestamps to produce complete four-punch attendance records.
+
+Do not use prescribed office hours to fill missing entries.
+
+Do not copy a timestamp from another date.
+
+Do not automatically classify missing attendance as absence.
+
+Do not automatically remove attendance punches because they fall on a Friday, Saturday, Sunday, holiday, suspension, or another non-working day.
+
+The DTR application handles non-working day classifications separately.
+
+Preserve genuine recorded attendance whenever it can be confidently classified.
+
+## I. Worked examples
+
+### Example 1: Complete attendance
+
+Source records:
+
+IN 07:25 AM  
+OUT 12:04 PM  
+IN 12:06 PM  
+OUT 06:30 PM
+
+Correct CSV row:
+
+${dateKey(config.year, config.month, 3)},07:25,12:04,12:06,18:30
+
+### Example 2: Conflicting reports
+
+Report A:
+
+AM IN: 07:24  
+AM OUT: 12:00  
+PM IN: 12:07  
+PM OUT: 18:32
+
+Report B:
+
+AM IN: 07:25  
+AM OUT: 12:04  
+PM IN: 12:05  
+PM OUT: 18:30
+
+Correct CSV row:
+
+${dateKey(config.year, config.month, 4)},07:24,12:04,12:05,18:32
+
+Reason:
+
+- Earlier AM IN selected.
+- Later AM OUT selected.
+- Earlier PM IN selected.
+- Later PM OUT selected.
+
+### Example 3: Complementary reports
+
+Report A:
+
+AM IN: 07:24  
+PM OUT: 18:32
+
+Report B:
+
+AM OUT: 12:00  
+PM IN: 12:05
+
+Correct CSV row:
+
+${dateKey(config.year, config.month, 5)},07:24,12:00,12:05,18:32
+
+### Example 4: Missing midday punches
+
+Source records:
+
+AM IN: 07:25  
+PM OUT: 18:30
+
+Correct CSV row:
+
+${dateKey(config.year, config.month, 6)},07:25,,,18:30
+
+Do not invent midday punches.
+
+### Example 5: Afternoon-only attendance
+
+Source records:
+
+Afternoon IN: 12:35  
+Afternoon OUT: 17:00
+
+Correct CSV row:
+
+${dateKey(config.year, config.month, 7)},,,12:35,17:00
+
+Do not move the afternoon timestamps into the morning columns.
+
+### Example 6: Unresolved chronological conflict
+
+Source records:
+
+AM IN: 07:25  
+AM OUT: 12:19  
+PM IN: 12:14  
+PM OUT: 18:30
+
+If no reliable alternative exists, the correct CSV row is:
+
+${dateKey(config.year, config.month, 8)},07:25,,,18:30
+
+Report the unresolved midday timestamps separately.
+
+### Example 7: No attendance recorded
+
+Correct CSV row:
+
+${dateKey(config.year, config.month, 9)},,,,
+
+### Example 8: Legitimate early morning departure
+
+Source records:
+
+AM IN: 06:57  
+AM OUT: 10:01  
+PM IN: 13:49  
+PM OUT: 18:06
+
+Correct CSV row:
+
+${dateKey(config.year, config.month, 10)},06:57,10:01,13:49,18:06
+
+Do not reject genuine timestamps merely because they differ from normal office hours.
+
+All dates and timestamps in these examples are illustrative and must never be copied into the actual output unless independently present in the supplied reports.
+
+## J. Mandatory verification before output
+
+Perform a complete verification pass before returning the final answer.
+
+Check the following:
+
+1. All attached reports have been inspected.
+2. Both side-by-side sections of any Attend. Report have been read.
+3. All continuation rows of any Timecard Report have been read.
+4. Every selected timestamp appears in the correct source report.
+5. Every timestamp belongs to the correct calendar date.
+6. Every timestamp is assigned to the appropriate attendance field.
+7. Earlier-IN/later-OUT rules have been applied correctly.
+8. All populated timestamps follow chronological order.
+9. Missing and unresolved fields remain blank.
+10. Every calendar date in the reporting period appears exactly once.
+11. All dates are sorted in ascending order.
+12. Every CSV row has exactly five fields.
+
+If a report belongs to a different employee or reporting period, do not merge it.
+
+If the images cannot be read reliably, explain the limitation instead of guessing.
+
+## K. Strict CSV specification
+
+Use exactly these column names:
+
+date,am_in,am_out,pm_in,pm_out
+
+Requirements:
+
+- Dates must use YYYY-MM-DD.
+- Times must use HH:mm in 24-hour notation.
+- Convert 12:00 AM to 00:00.
+- Convert 12:00 PM to 12:00.
+- Preserve actual recorded hours and minutes.
+- Include every valid calendar date in the specified reporting month.
+- Include each date exactly once.
+- Sort dates in ascending chronological order.
+- Each row must contain exactly five comma-separated fields.
+- Missing values must be empty.
+- Do not use NULL, N/A, ABSENT, dashes, or other placeholders.
+- Do not add weekday names, employee names, notes, or extra columns.
+- Do not include explanations inside the CSV.
+
+## L. Required response format
+
+First, output the complete CSV inside one fenced code block.
+
+After the CSV, provide a separate review section containing:
+
+1. Conflicting timestamps between reports and which values were selected.
+2. Unresolved chronological conflicts.
+3. Unreadable or unclassifiable timestamps.
+4. Unusual or duplicate punches requiring manual verification.
+5. Dates with incomplete attendance records, where relevant.
+
+For each issue, identify the date, attendance field, original recorded values, selected value if applicable, and reason for review.
+
+Clearly distinguish resolved conflicts from unresolved uncertainties.
+
+Do not repeat the entire CSV as a separate table.
+
+If there are no issues, state that clearly.
+
+Accuracy is more important than completeness.
+
+Never fabricate, adjust, or assume attendance timestamps.`;
+}
