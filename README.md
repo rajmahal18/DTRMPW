@@ -1,4 +1,4 @@
-# DTR Generator v1.1.0
+# DTR Generator v1.1.1
 
 Browser-based utility for Philippine government Civil Service Form No. 48. Generates editable, two-copy DOCX files from employee details, work schedules, calendar exceptions and attendance CSV. No authentication, database, AI API or server-side attendance processing.
 
@@ -32,6 +32,8 @@ npm run test:docx
 ## Dynamic ChatGPT prompt
 
 `lib/csv-prompt.ts` exports the pure, typed `buildCsvPrompt(config)` function. The copied prompt always uses the current reporting month, year, exact start/end dates, number of calendar dates and configured morning/afternoon hours. Changes take effect immediately. Missing or incomplete session hours are explicitly described as not provided; no default office hours are invented. Employee, signatory, position and office details are excluded.
+
+v1.1.1 adds high-priority best-effort transcription for ordinary cellphone photographs with rotation, perspective, lighting or blur problems. The prompt requires returning all readable, verified data before asking for replacement photographs, leaving uncertainty in individual fields and reporting it separately. Incomplete CSV is supported for manual correction; it is intermediate transcription data, not an officially certified DTR. Employee/period verification and all existing accuracy safeguards still apply.
 
 The self-contained instructions cover two biometric report formats:
 

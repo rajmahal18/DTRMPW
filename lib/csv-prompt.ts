@@ -14,6 +14,18 @@ export function buildCsvPrompt(config: Config): string {
   const count = daysInMonth(config.year, config.month);
   return `# BIOMETRIC ATTENDANCE TRANSCRIPTION AND RECONCILIATION
 
+## HIGH PRIORITY: BEST-EFFORT TRANSCRIPTION
+
+Ordinary cellphone photographs are expected inputs. They may be rotated, angled, affected by perspective distortion, uneven lighting, glare, partial blur, or ambiguous timestamps. These imperfections are not grounds for rejecting otherwise usable attendance data.
+
+Handle uncertainty at the field level, not by rejecting the entire document. Return all confidently readable timestamps whose employee, reporting period, date, and attendance-field associations can be verified. Leave only affected uncertain fields blank and describe them in the separate review section. An unreadable field, row, or report must not prevent extraction from other readable, verified records.
+
+Do not request replacement photographs before extracting and returning the available readable data as CSV. After returning that CSV, you may identify specific unreadable areas that would benefit from a clearer photograph.
+
+The application supports incomplete CSV attendance and lets the employee manually correct or complete fields after checking the source. This CSV is intermediate transcription data, not an officially certified DTR. Include every calendar date in the selected month; incomplete means blank attendance fields, not omitted dates or altered columns.
+
+Best effort does not permit guessing, fabricated timestamps, unresolved chronological inversions, or combining records with unverified employee or reporting-period associations. If no eligible timestamps can be verified, return the reporting month's dates with blank attendance fields and explain the limitation separately.
+
 ## A. Purpose and context
 
 I am preparing a Philippine government Daily Time Record (DTR), Civil Service Form No. 48.
@@ -106,7 +118,7 @@ The printed report may divide the month into two date sections positioned side b
 
 For example, days 1–16 may appear on the left and days 17–30 or 31 on the right.
 
-Read both sections completely.
+Inspect both date sections and extract readable entries from each; unreadable cells do not invalidate other entries.
 
 Do not interpret the two side-by-side sections as separate employees.
 
@@ -135,7 +147,7 @@ A single date may have multiple continuation rows.
 
 A continuation row may contain a timestamp even when the date column is blank.
 
-Read every continuation row belonging to each date before moving to the next date.
+Inspect every continuation row belonging to each date before moving to the next date; retain readable punches even if another continuation row is unreadable.
 
 A blank date cell on a continuation row does not mean that the timestamp belongs to the next calendar date.
 
@@ -173,12 +185,12 @@ If the report does not match either known format, examine its actual headings an
 
 Before combining any records:
 
-1. Identify the employee and reporting period of each attached report.
-2. Confirm that the reports belong to the same employee.
-3. Read each report independently.
-4. Identify every actual timestamp and its associated date.
-5. Identify the recorded IN or OUT direction.
-6. Classify each timestamp into its appropriate attendance field.
+1. Verify the employee and reporting period of each attached report before using its entries.
+2. Confirm that reports being combined belong to the same employee and selected reporting period. Exclude mismatched reports or reports whose identity or period cannot be verified, and continue with other verified reports.
+3. Inspect each report independently and extract its readable entries.
+4. Associate each readable timestamp with its date.
+5. Identify its recorded IN or OUT direction.
+6. Classify it into the appropriate attendance field; leave uncertain associations blank.
 7. Only then reconcile corresponding fields across reports.
 
 Never combine attendance records belonging to different employees.
@@ -187,9 +199,9 @@ Never move a timestamp to another date.
 
 Never treat a missing report entry as proof that another report's entry is incorrect.
 
-When an image is rotated, inspect it in the correct orientation.
+When an image is rotated or angled, read it in the appropriate orientation and process readable entries normally. Rotation alone is not a reason to withhold CSV.
 
-If text is unreadable, do not guess.
+Do not guess unreadable text; leave the affected field blank and continue extracting other readable fields.
 
 ## F. Mandatory conflict-resolution rules
 
@@ -212,7 +224,7 @@ Do not compare an AM OUT against a PM OUT merely because both are OUT punches.
 
 Only reconcile timestamps representing the same attendance field.
 
-If one report has a confidently classified timestamp and another report has no corresponding timestamp, retain the available timestamp.
+If one report has a confidently classified timestamp and another report has no corresponding readable timestamp, retain the available timestamp. An unreadable report is not evidence against readable values from another verified report.
 
 If multiple reports contain the same timestamp for the same field, treat them as duplicates.
 
@@ -248,7 +260,7 @@ This is invalid because afternoon arrival precedes morning departure.
 
 This is also invalid, even though the two intermediate fields are missing.
 
-Never output a row containing an unresolved chronological inversion.
+Never output a row containing an unresolved chronological inversion. Leave the affected conflicting fields blank as described below and return the remaining reliable data.
 
 Equal consecutive timestamps are permissible only when explicitly supported by the source records. Flag these for manual review.
 
@@ -416,17 +428,58 @@ ${dateKey(config.year, config.month, 10)},06:57,10:01,13:49,18:06
 
 Do not reject genuine timestamps merely because they differ from normal office hours.
 
+### Example 9: Partially blurry report
+
+The employee, month, date, and column headings are readable. On day 11, only AM IN 07:25 and PM OUT 18:30 are legible; both midday cells are blurred. Day 12 is readable with AM IN 07:24, AM OUT 12:00, PM IN 12:05, and PM OUT 18:32.
+
+Return these CSV rows rather than withholding the report:
+
+${dateKey(config.year, config.month, 11)},07:25,,,18:30
+${dateKey(config.year, config.month, 12)},07:24,12:00,12:05,18:32
+
+Review: day 11 AM OUT and PM IN are unreadable. Preserve the readable fields on both dates.
+
+### Example 10: Two reports where only one is readable
+
+Both reports have verified matching employee and reporting-period headings. Report A clearly records day 13 as AM IN 07:24, AM OUT 12:00, PM IN 12:05, and PM OUT 18:32. Report B's attendance cells are unreadable.
+
+Correct CSV row:
+
+${dateKey(config.year, config.month, 13)},07:24,12:00,12:05,18:32
+
+Review: Report B could not contribute readable timestamps. Return Report A's data without waiting for a replacement of Report B.
+
+### Example 11: One isolated unreadable timestamp
+
+For a verified date and employee, AM IN is 07:25, AM OUT is unreadable, PM IN is 12:06, and PM OUT is 18:30.
+
+Correct CSV row with only AM OUT blank:
+
+${dateKey(config.year, config.month, 14)},07:25,,12:06,18:30
+
+Review: only day 14 AM OUT needs source clarification; do not blank the other three fields.
+
+### Example 12: Rotated but readable report
+
+A photograph is rotated 90 degrees. After reading it in the appropriate orientation, the employee, month, date, headings, and punches are clear: IN 07:25 AM, OUT 12:04 PM, IN 12:06 PM, OUT 06:30 PM.
+
+Process it normally and return:
+
+${dateKey(config.year, config.month, 15)},07:25,12:04,12:06,18:30
+
+No replacement photograph or blank fields are needed merely because of rotation.
+
 All dates and timestamps in these examples are illustrative and must never be copied into the actual output unless independently present in the supplied reports.
 
 ## J. Mandatory verification before output
 
-Perform a complete verification pass before returning the final answer.
+Verify the extracted data before returning the final answer. This pass checks supported timestamps and records limitations; it does not require every source cell or report to be readable.
 
 Check the following:
 
-1. All attached reports have been inspected.
-2. Both side-by-side sections of any Attend. Report have been read.
-3. All continuation rows of any Timecard Report have been read.
+1. Each attached report has been inspected for usable data; any unreadable report or unverified identity/period is identified in the review section.
+2. Both side-by-side sections of any Attend. Report have been inspected, retaining readable entries and noting unreadable areas.
+3. Continuation rows of any Timecard Report have been inspected, retaining readable punches and noting unresolved rows.
 4. Every selected timestamp appears in the correct source report.
 5. Every timestamp belongs to the correct calendar date.
 6. Every timestamp is assigned to the appropriate attendance field.
@@ -436,10 +489,6 @@ Check the following:
 10. Every calendar date in the reporting period appears exactly once.
 11. All dates are sorted in ascending order.
 12. Every CSV row has exactly five fields.
-
-If a report belongs to a different employee or reporting period, do not merge it.
-
-If the images cannot be read reliably, explain the limitation instead of guessing.
 
 ## K. Strict CSV specification
 
@@ -465,7 +514,7 @@ Requirements:
 
 ## L. Required response format
 
-First, output the complete CSV inside one fenced code block.
+First, output the CSV for every calendar date inside one fenced code block, including all reliable timestamps and leaving uncertain attendance fields blank.
 
 After the CSV, provide a separate review section containing:
 
@@ -475,7 +524,7 @@ After the CSV, provide a separate review section containing:
 4. Unusual or duplicate punches requiring manual verification.
 5. Dates with incomplete attendance records, where relevant.
 
-For each issue, identify the date, attendance field, original recorded values, selected value if applicable, and reason for review.
+For each issue, identify the date, attendance field, original recorded values, and selected value where readable and applicable, plus the reason for review. Describe unreadable or unverified source areas without inventing their dates, identities, or values.
 
 Clearly distinguish resolved conflicts from unresolved uncertainties.
 
@@ -483,7 +532,7 @@ Do not repeat the entire CSV as a separate table.
 
 If there are no issues, state that clearly.
 
-Accuracy is more important than completeness.
+Extract as much reliable data as possible. Preserve accuracy for each individual timestamp. Leave uncertain fields blank rather than withholding the entire CSV.
 
 Never fabricate, adjust, or assume attendance timestamps.`;
 }

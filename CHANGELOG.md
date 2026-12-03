@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.1.1 — 2026-12-03
+
+- Added high-priority best-effort transcription instructions for ordinary cellphone photographs with rotation, perspective, lighting and clarity imperfections.
+- Require returning reliable data before requesting replacement photographs, with uncertainty handled per field and unreadable reports isolated from other verified sources.
+- Clarified that incomplete CSV is editable intermediate transcription data, not an officially certified DTR. Retained employee/period verification, chronology, reconciliation, exact CSV schema and no-fabrication safeguards.
+- Removed all-or-nothing readability wording and added worked examples for partial blur, one readable report among two, an isolated unreadable timestamp and rotated readable reports.
+- Added prompt regression coverage. No changes to attendance processing, document layout, storage, deployment, dependencies or workflow.
+
 ## 1.1.0 — 2026-12-03
 
 - Added a typed, dynamic and standalone ChatGPT transcription prompt with current reporting dates and supplied office hours, both known biometric formats, continuation-row reading, earlier-IN/later-OUT reconciliation, worked examples and mandatory source verification.
