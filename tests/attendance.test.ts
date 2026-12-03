@@ -1,0 +1,12 @@
+import test from 'node:test';import assert from 'node:assert/strict';import {initialConfig} from '../lib/model.ts';import {importCsv,assess,blank,total,parseRows} from '../lib/attendance.ts';
+const c={...initialConfig(),year:2026,month:7,schedule:{off:[5,6,0],hours:['08:00','12:00','13:00','18:30'] as [string,string,string,string]}};
+const h='date,am_in,am_out,pm_in,pm_out\n';
+test('valid CSV, blank punches and fenced output',()=>{const x=importCsv('```csv\n'+h+'2026-07-01,07:29,12:08,,18:31\n```',c);assert.equal(x.errors.length,0);assert.equal(x.records['2026-07-01'].pm_in,'');assert.equal(x.warnings.length,1)});
+test('invalid dates, duplicates and time rejected',()=>{const x=importCsv(h+'2026-07-01,07:29,12:08,12:51,18:31\n2026-07-01,,,,\n2026-08-01,,,,\n2026-07-02,25:00,,,',c);assert.equal(x.errors.length,3)});
+test('quoted fields and CRLF',()=>assert.deepEqual(parseRows('"a,b",c\r\n"x""y",z'),[['a,b','c'],['x"y','z']]));
+test('late and early shortfall, no overtime offset',()=>{const a={...blank('2026-07-01'),am_in:'08:10',am_out:'11:55',pm_in:'12:30',pm_out:'19:00'};assert.equal(assess(c,1,a).deficit,15)});
+test('missing, reversed and excluded sessions',()=>{assert.equal(assess(c,1,blank('2026-07-01')).deficit,null);assert.equal(assess(c,3,blank('2026-07-03')).issues.length,0);const p={...c,exceptions:{'2026-07-20':{label:'SUSPENDED',scope:'am' as const}}};assert.equal(assess(p,20,{...blank('2026-07-20'),pm_in:'13:05',pm_out:'18:30'}).deficit,5);assert.equal(assess(c,1,{...blank('2026-07-01'),am_in:'11:00',am_out:'08:00',pm_in:'13:00',pm_out:'18:30'}).deficit,null)});
+test('incomplete monthly totals remain marked partial',()=>{assert.ok(total(c,{}).unresolved>0);assert.equal(total(c,{}).sum,0)});
+test('all month dates validated, including leap day',()=>{const leap={...c,year:2028,month:2};assert.equal(importCsv(h+'2028-02-29,08:00,12:00,13:00,18:30',leap).errors.length,0);assert.equal(importCsv(h+'2028-02-30,,,,',leap).errors.length,1);});
+test('excluded punches retained and flagged',()=>{const a={...blank('2026-07-03'),am_in:'08:00'};assert.equal(assess(c,3,a).issues.length,1);assert.equal(a.am_in,'08:00');});
+test('overlapping sessions and incomplete office hours do not compute',()=>{const a={...blank('2026-07-01'),am_in:'08:00',am_out:'13:30',pm_in:'13:00',pm_out:'18:30'};assert.equal(assess(c,1,a).deficit,null);assert.equal(assess({...c,schedule:{...c.schedule,hours:['','','','']}},1,a).deficit,null);});
