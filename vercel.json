@@ -1,1 +1,6 @@
-{"framework":"nextjs","buildCommand":"npm run build","regions":["sin1"]}
+{
+  "framework": "nextjs",
+  "buildCommand": "npm run build",
+  "outputDirectory": ".next",
+  "regions": ["sin1"]
+}
