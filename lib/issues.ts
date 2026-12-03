@@ -3,7 +3,7 @@ import type {Attendance} from './model.ts';
 export type TimeField = Exclude<keyof Attendance, 'date'>;
 export type IssueCode = 'CSV_STRUCTURE' | 'CSV_HEADERS' | 'CSV_AMBIGUOUS' | 'INVALID_DATE' |
   'OUTSIDE_PERIOD' | 'DUPLICATE_DATE' | 'INVALID_TIME' | 'CHRONOLOGY' | 'EQUAL_TIMES' |
-  'MISSING_PUNCHES' | 'HIDDEN_PUNCHES' | 'OFFICE_HOURS' | 'REQUIRED_CONFIG' | 'SESSION_REVIEW';
+  'MISSING_PUNCHES' | 'HIDDEN_PUNCHES' | 'OFFICE_HOURS' | 'REQUIRED_CONFIG' | 'SESSION_REVIEW' | 'SCHEDULE' | 'EMPTY_ATTENDANCE';
 export type AttendanceIssue = {
   code: IssueCode;
   severity: 'error' | 'warning';

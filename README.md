@@ -1,8 +1,8 @@
-# DTR Generator v1.1.1
+# DTR Generator v1.2.0
 
-Browser-based utility for Philippine government Civil Service Form No. 48. Generates editable, two-copy DOCX files from employee details, work schedules, calendar exceptions and attendance CSV. No authentication, database, AI API or server-side attendance processing.
+Browser-based utility for preparing an editable Philippine government Civil Service Form No. 48. Uses the existing Word template to generate two DTR copies side by side. No authentication, database, external AI API, paid service or server-side attendance processing.
 
-## Run locally
+## Run and verify
 
 Use Node 22.13+ (Node 22 or 24 recommended).
 
@@ -11,102 +11,117 @@ npm ci
 npm run dev
 ```
 
-Open http://localhost:3000.
+Open http://localhost:3000. Validation commands:
 
 ```sh
 npm run check
 npm run test:docx
+npm run test:preview
 ```
 
-`check` runs the automated tests, lint checks, TypeScript checks and production build. Lint uses TypeScript's unused-local/unused-parameter checks and a JavaScript syntax check; the project does not install ESLint. Static output is in `out/`.
+`check` runs the automated tests, lint/static checks, strict TypeScript checks and production build. Lint uses TypeScript unused-local/unused-parameter checks and JavaScript syntax checks; ESLint is not installed. `next build` produces the static site in `out/`.
 
-## Workflow
+## Six-step workflow
 
-1. Enter employee and verifying official details, reporting month, prescribed office hours if available, regular non-working days and calendar exceptions.
-2. Select **Copy ChatGPT prompt**, attach biometric report pictures in your own ChatGPT conversation and paste the prompt. Crop unrelated employees' details and follow office rules before sharing images with any external service.
-3. Paste the resulting CSV into the app and select **Import CSV**.
-4. Review the summary and use **Errors**, **Warnings** or **Incomplete records** to locate affected dates. Compare values with the original reports and correct or clear fields manually.
-5. Select **Download DOCX**. Resolve blocking errors first. If warnings remain, review the warning summary and confirm the intended date statuses before downloading.
-6. Open the Word document and verify both copies before certifying or printing.
+1. **Details:** employee full name, signatory name/designation, month and year, and optional Remember preference. The reporting period defaults to the current month/year in Asia/Manila. Saved signatories are available in a small expandable section.
+2. **Schedule:** choose four-day, five-day, custom, or a schedule change during the month. Check the live calendar before continuing.
+3. **Calendar:** select dates individually or use an inclusive date range. Apply holidays, suspensions, travel orders, leave, official business, working-day overrides or custom remarks. Continue immediately if there are no special dates.
+4. **Import:** copy the AI prompt, manually open ChatGPT, attach biometric pictures there, and paste the returned CSV. An expandable prompt provides a copy fallback. No images are uploaded by this application.
+5. **Review:** check the compact summary, filter problematic dates and edit or clear timestamps against verified source records. Return to Calendar or Schedule without losing attendance.
+6. **Download:** review the full two-copy preview and download the editable Word document. After download, download again, return to Review or start another DTR.
 
-## Dynamic ChatGPT prompt
+The horizontal stepper marks completed/current/upcoming steps. Back and Continue stay in consistent locations. Previously reached steps are clickable. Required details and valid schedules must be completed before advancing; chronological errors prevent entry to Download and cannot be bypassed by warning confirmation. Selecting an option does not advance automatically.
 
-`lib/csv-prompt.ts` exports the pure, typed `buildCsvPrompt(config)` function. The copied prompt always uses the current reporting month, year, exact start/end dates, number of calendar dates and configured morning/afternoon hours. Changes take effect immediately. Missing or incomplete session hours are explicitly described as not provided; no default office hours are invented. Employee, signatory, position and office details are excluded.
+The permanent side preview, employee designation/office fields, prescribed office-hour inputs, undertime estimates and dedicated master-prompt dialog have been removed from the standard workflow. Theme support, saved signatories and optional saved schedules remain available.
 
-v1.1.1 adds high-priority best-effort transcription for ordinary cellphone photographs with rotation, perspective, lighting or blur problems. The prompt requires returning all readable, verified data before asking for replacement photographs, leaving uncertainty in individual fields and reporting it separately. Incomplete CSV is supported for manual correction; it is intermediate transcription data, not an officially certified DTR. Employee/period verification and all existing accuracy safeguards still apply.
+## Work schedules and transitions
 
-The self-contained instructions cover two biometric report formats:
+New users default to **Monday–Friday**, with Saturday/Sunday off. Four-day schedules use Monday–Thursday with Friday/Saturday/Sunday off. Custom toggles explicitly select **working** weekdays.
 
-- **Attend. Report:** maps Time1 In/Out to morning arrival/departure and Time2 In/Out to afternoon arrival/departure; reads both side-by-side date sections and ignores overtime/totals.
-- **Timecard Report:** reads every IN/OUT continuation row, including rows with blank date cells, before assigning work sessions. Session labels are not determined solely by an AM/PM suffix.
+A changing schedule has a previous regular schedule, an effective date within the selected reporting month and a new schedule. Both sides support four-day, five-day and custom choices. The new schedule applies **on** the effective date; earlier dates use the previous schedule. Changes on the first or last date are supported. The November 16, 2026 transition used in tests is illustrative, not a hardcoded policy.
 
-For confidently classified corresponding fields from the same employee and month, the prompt selects earlier AM IN, later AM OUT, earlier PM IN and later PM OUT. It retains complementary punches, does not adjust machine clocks, and requires separate reporting of conflicting source and selected values. Chronological validity takes priority. Unreadable or unresolved fields stay blank; timestamps are never invented, sorted into new fields or copied from another date. Genuine recorded punches on non-working days are retained.
+`Schedule.off` remains the backward-compatible regular baseline. Optional `Schedule.periods` contains ordered entries with an effective `start` date and `working` weekdays. `workingDaysAt` resolves each date independently; the latest applicable period wins. The model supports multiple effective periods, while the standard wizard configures one change per month. Duplicate/unordered/out-of-month dates and invalid/empty working weekdays are blocking configuration errors.
 
-**Preview prompt** opens a keyboard-accessible modal with the complete prompt and a copy action. Clipboard failures open this preview so the text can be selected manually.
+Precedence is explicit date/session exception, then the effective schedule for that date, then the regular baseline. Importing punches never changes working status. Schedule changes retain exceptions and recorded timestamps and recalculate review warnings.
 
-## CSV import and review
+Changing the reporting month/year asks for confirmation before clearing attendance, exceptions or a dated transition. It retains employee/signatory details and uses the latest regular weekday pattern without transferring transition dates. Starting another DTR follows the same rule. Raw attendance is never silently transferred into a new month.
 
-The existing schema is unchanged:
+## Calendar and grouped events
+
+Supported statuses: Holiday, Suspended, AM Suspended, PM Suspended, Travel Order, On Leave, Official Business, Working Day and Custom. Calendar cells include text labels in addition to color. Range selection includes both endpoints and cannot cross a month.
+
+Travel Order asks for one reference, such as `TRAVEL ORDER NO. 011 004 A`, and applies it to every selected date. Custom remarks preserve the entered text and support whole-day, morning-only or afternoon-only scope. Clear selection leaves existing exceptions intact; **Restore regular schedule** removes selected overrides. Individual exceptions can also be removed from the configured-date list.
+
+Each travel/custom application receives an explicit event ID. Only consecutive dates with the same ID, exact text and scope merge. Non-consecutive dates form separate groups. Editing/removing/overwriting one date splits groups as needed; a working-day override or unrelated event breaks the merge. Adjacent ordinary holidays/suspensions do not vertically merge merely because their labels match. A new assignment replaces that date's prior exception rather than creating overlapping cells.
+
+The preview uses table row spans; DOCX uses genuine `w:gridSpan` horizontal merges and `w:vMerge` restart/continuation cells. Day numbers and both undertime cells remain separate per date. Partial-day events merge only their affected session and retain the other session's genuine punches. Groups never cross month boundaries.
+
+## AI import and independent review
+
+`buildCsvPrompt(config)` now returns only the concise canonical prompt with the selected month/year. MPW Attendance Report is primary; Division Timecard Report is supplementary, especially for lunch punches. It explains that independent machines and missed punches can produce misleading division IN/OUT labels, asks for contextual timestamp assignments and earlier-arrival/later-departure reconciliation, and prohibits invented timestamps. The previous multi-section master protocol and worked examples are not appended. Personal details and office hours are excluded.
+
+The schema is unchanged:
 
 ```csv
 date,am_in,am_out,pm_in,pm_out
-2026-11-03,07:25,12:04,12:06,18:30
-2026-11-04,07:25,,,18:30
+2026-11-02,07:25,12:04,12:06,18:30
+2026-11-03,07:25,,,18:30
 ```
 
-Dates use `YYYY-MM-DD`; times use 24-hour `HH:mm`; missing values are empty. Supports plain CSV, quoted cells, UTF-8 BOM, CRLF/LF, surrounding whitespace and one identifiable fenced CSV block inside a ChatGPT response. Surrounding explanations outside that fenced block are excluded. Multiple candidate CSV datasets are rejected rather than selected automatically. For an unfenced response containing explanations, paste only its CSV portion.
+Dates use `YYYY-MM-DD`, times use 24-hour `HH:mm`, and missing values are empty. Import supports plain CSV, quoted cells, UTF-8 BOM, CRLF/LF and one identifiable fenced CSV block inside explanatory AI text. Ambiguous datasets are rejected. With unfenced explanations, paste only the CSV portion.
 
-Invalid headers, column counts, dates, out-of-month dates, duplicate date rows, quoting and time formats reject the entire import and preserve previous attendance. Structurally valid rows with chronological errors are imported into the editable workspace. Rows are normalized into calendar order without changing times; omitted dates become blank records, not absences.
+Invalid headers, dates, duplicate dates, quoting, column counts or time formats reject the entire import and preserve the previous draft. Chronological errors in structurally valid CSV are imported for manual correction. Rows are placed in calendar order, omitted dates become blank, and replacing existing punches requires confirmation.
 
-Replacing existing punches requires confirmation. An import replaces the selected month's attendance, including omitted dates, while retaining other months. Cancelling replacement preserves the draft.
+An entirely empty extraction displays **“No attendance timestamps were found in the imported CSV.”** Users can retry extraction or enter verified records manually. An empty month is not classified as absence, fraud or an impossible record; it requires review/confirmation before export.
 
-The live summary reports calendar dates, dates with recorded attendance, complete four-punch records, expected records missing punches, blocking errors and warnings. Expected sessions follow the configured non-working days and exceptions. An AM suspension normally expects only afternoon punches; a full-day holiday expects none. The editor distinguishes no attendance expected, attendance missing, attendance incomplete and chronological correction required.
+Every populated timestamp must satisfy `am_in ≤ am_out ≤ pm_in ≤ pm_out`, including across blank intermediate fields and on dates whose statuses hide punches. The application never silently sorts, repairs, deletes or generates attendance. Errors block export; missing expected punches, equal consecutive times and hidden punches are warnings. Expected attendance follows the effective schedule and exceptions. A full-day non-working date is not an incomplete working day.
 
-## Validation and document safeguards
+Review explains AM In as arrival at work, AM Out as lunch departure, PM In as lunch return and PM Out as departure from work. Imported and manually corrected fields are distinguished in session-only provenance metadata; no provenance labels are printed. The original source remains the employee's responsibility: the app does not inspect biometric images or establish which machine is authoritative.
 
-The pure validator compares each valid populated field with preceding populated fields:
+## Standard Word document
 
-```text
-am_in ≤ am_out ≤ pm_in ≤ pm_out
-```
+`lib/word.ts` uses the original sanitized OOXML in `lib/word-template.ts`, preserving the editable tables, two copies, explicit column break, A4 section size (`11906 × 16838` twips), margins, column settings, original fonts/styles, borders, certification text and signature areas. The submitted `DTR - Alrahje D. Paute - November 2026.docx` was **not available** in the repository; direct comparison against that reference could not be performed. The existing template and the explicit requested changes were used instead.
 
-It catches inversions across empty fields as well as midday overlaps. All retained punches are validated, including punches on non-working days, holidays and full/partial suspensions. Date status never conceals an invalid source time. Fields remain editable even when their date status hides them in the printed form. The app never automatically rearranges, deletes, rounds or repairs source values.
+Both copies print the uppercase bold employee name followed by literal **`(Name)`**. Employee designation and office/division are not printed. Signatory name/designation remain configurable. Dates and timestamps retain the template's structure and use 24-hour values. All 31 date slots remain; nonexistent dates are entirely blank.
 
-Typed issues include a code, severity, date/affected fields where applicable, explanation, original values and corrective action.
+The official hours lines, daily undertime cells and total undertime cells remain **blank**, including when legacy configuration contains office hours or complete attendance. Their headers and borders remain intact. The pure legacy undertime helpers are retained internally for compatibility, but do not influence standard document generation or warnings.
 
-- **Errors block DOCX export:** invalid times/dates, chronological inversions and missing required document details. Structural CSV errors block import. The export button directs users to the first blocking error.
-- **Warnings require confirmation:** missing expected punches, identical consecutive times, hidden punches, unavailable office hours and session assignments outside the supplied schedule boundaries. Unusual times alone are not invalid; there are no hardcoded office-hour cutoffs.
+`buildDocx(config, records, warningsConfirmed)` and the UI both revalidate current state. Errors always block generation. Warning-only drafts require confirmation. Hidden-punch warnings explicitly identify the affected date/status before download. `documentXml` is a low-level preview/template renderer, not the guarded final-export API.
 
-Both the UI and `buildDocx` revalidate current data at export. Warning confirmation cannot bypass errors. `buildDocx(config, records, warningsConfirmed)` requires explicit confirmation for warning-only data; a two-argument call is permitted only when no warnings remain. `documentXml` is a low-level preview/template renderer, not a final export API.
+## Privacy and preference compatibility
 
-Hidden-punch warnings identify the date and status before export. The confirmation explicitly covers warnings and date statuses. Original punches remain in memory even when the DOCX shows a merged non-working-day label.
+No authentication, database, image storage, image upload, external AI API, API key or paid service is used. **Open ChatGPT** opens only its homepage with `noopener noreferrer`; no employee data is appended to the URL or transmitted automatically.
 
-## Undertime
+Attendance, pasted CSV, date exceptions, schedule transition dates and correction provenance stay in memory and disappear on reload. Opt-in Remember uses the existing `dtr.preferences.v1` key for reusable names, signatories, regular weekday preference, saved schedules and theme. Legacy employee designation/office/hour values are safely ignored, while saved names and profiles are retained. Transition dates are never persisted or reused for another month. **Clear saved personal information** removes saved preferences and clears the draft after confirmation.
 
-Undertime remains a provisional schedule-based estimate: late arrival plus early departure per required session, capped at session duration, without overtime offsets. Confirm office policy before official use. Required missing/invalid punches, chronological errors or missing/invalid prescribed hours make a daily computation unavailable. Blank attendance is neither zero undertime nor automatically a full-day deficit. The workspace labels incomplete monthly totals as partial; unresolved totals remain blank in the document. Separate Saturday hours are not implemented.
+## Deployment
 
-## Word template and privacy
+Use Vercel's Next.js preset with Node 22.x or 24.x. Existing `vercel.json` keeps manifest lookup in `.next` and Singapore function region `sin1`; static files use Vercel's CDN. No environment variables are required. For an ordinary static host, publish `out/` after a successful build.
 
-`lib/word.ts` fills the sanitized OOXML template in `lib/word-template.ts`, derived from the original `.doc` through a one-time LibreOffice conversion. The dependency-free ZIP writer assembles the DOCX in the browser. Original page setup, fonts, borders, two copies, column break, certification, signatures, 31 date slots and conditional cell merging are preserved. Employee designation replaces the original `(Name)` caption. Office/division is optional metadata and is not printed. Template regeneration requires a local reference DOCX, Python and lxml (`scripts/build-template.py`).
+## QA and known limitations
 
-There is no biometric image upload, image storage, automatic AI request or automatic personal-data transmission. CSV and raw attendance remain in memory and disappear on reload. Opt-in **Remember** persists only details, schedules, saved signatories, presets and theme under the existing `dtr.preferences.v1` key. Existing preferences remain compatible. **Clear saved personal information** clears saved preferences and the current draft after confirmation.
+Executed for v1.2.0: **119/119 automated tests**, lint/static checks, strict TypeScript checks and production build passed. Browser QA passed against both development and generated production output at all five tested widths, including an actual DOCX download, warning confirmation and all six wizard steps. All three synthetic DOCX files and supplementary HTML previews were generated; the three preview images were rendered and inspected. Word rendering remains limited as described below.
 
-AI transcription can still be wrong. The application validates imported values but does not independently inspect original biometric images, establish source authority, detect every plausible misclassification or verify that a source timestamp actually exists. Source verification and certification remain the employee's responsibility. Overnight work spanning calendar dates is outside the current same-day four-field model; verify such records before using this utility.
+The test suite covers schedules/transitions, precedence, month/leap-year boundaries, grouped-event splitting, exact custom text, preference migration, draft resets, concise prompt content, CSV/chronology validation, empty extraction and DOCX structure. Previous tests are retained, with intentional updates for the new canonical prompt, five-day default and blank undertime document behavior.
 
-## Deployment (Vercel)
+`npm run test:docx` generates synthetic QA documents in ignored `artifacts/qa/v1.2.0/`:
 
-Import the repository using Vercel's Next.js preset and Node 22.x or 24.x. No environment variables, API keys or database are needed. `vercel.json` uses `.next` for Next.js manifest lookup, overriding a stale dashboard `out` setting; do not change it to `out`. Singapore function region `sin1` is retained. Static files are served through Vercel's global CDN. For an ordinary static host, publish `out/` after a successful build.
+- `DTR-QA-A-November-2026-transition.docx`: four-to-five-day transition on November 16, travel order November 4–7, holiday and representative attendance.
+- `DTR-QA-B-February-2028-leap-year.docx`: five-day schedule, 29 valid dates and blank unused rows.
+- `DTR-QA-C-Mixed-exceptions.docx`: custom weekdays, AM/PM suspensions, travel order, non-consecutive custom groups, partial events and long synthetic names/designation.
 
-## Verification
+`npm run test:preview` generates supplementary HTML versions of these samples using the same preview component. These are **not** an independent DOCX renderer or proof of Word pagination.
 
-Executed for v1.1.0: all 73 automated tests, lint/static checks, strict TypeScript checks and the Next.js production build pass. Browser QA passed against both the development server and the generated production static export, including an actual DOCX download and desktop/mobile layout checks. Synthetic July 2026 and February 2028 DOCX samples were generated successfully. Word rendering remains limited as described below.
+For browser QA, run the app and a dedicated Chrome instance on remote-debugging port 9223, then run `npm run test:browser`. The dependency-free CDP script exercises all six steps at 320/375/390/768/1365px, required fields, Back/Continue, draft preservation, schedule transitions, date ranges/events, clipboard fallback, structural/chronological errors, hidden punches, download, new DTR, period-change confirmation, saved preferences/theme and legacy migration. It enters synthetic data and clears its dedicated test profile's saved preferences. Screenshots and downloads are ignored under `artifacts/qa/`; generated sample HTML previews are also captured when present.
 
-v1.1.0 automated coverage includes prompt periods/leap years/privacy, formats and reconciliation instructions, chronological validation across missing/hidden fields, CSV rejection/state preservation, summaries, warning confirmation, export blocking, undertime and original DOCX package/layout properties. All prior tests are retained; the original ZIP test now explicitly confirms its warning-only fixture.
+`powershell -NoProfile -File scripts/word-qa.ps1` attempts read-only Word opening, pagination measurement and PDF export of the three samples. In this environment COM initialization fails with **`0x80070520`**, “a specified logon session does not exist.” No LibreOffice or other independent DOCX renderer was available. Actual Word rendering, page count, long-field fit and physical printing remain unverified. Check the editable samples in Word before official submission. The HTML preview is approximate and long text can wrap. Overnight shifts spanning dates are outside the same-day four-field attendance model. AI transcription and contextual field assignment still require source verification.
 
-`npm run test:docx` writes synthetic July 2026 and February 2028 DOCX samples to ignored `artifacts/qa/`. Package tests check unchanged non-document ZIP entries, page/column settings, partial-session merges and identical attendance/text content in both original template copies. The original template contains minor per-copy styling differences, which remain intact.
+## Implementation files
 
-For optional browser QA, run the dev server and start a dedicated Chrome instance with remote debugging on port 9223, then run `npm run test:browser`. The dependency-free CDP script tests live prompt copy (with a clipboard stub), clipboard failure, dialog focus/Escape, invalid import repair, first-error navigation, export rejection/confirmed download, replacement cancellation, hidden punches, preferences and mobile widths of 320/375/390/768px plus desktop at 1365px. Screenshots and synthetic downloads are written to ignored `artifacts/qa/`. Use a dedicated test browser/profile; the script enters synthetic data and clears its saved preferences.
+New production modules: `lib/schedules.ts`, `lib/calendar.ts`, `lib/draft.ts`, `lib/preferences.ts`, `app/schedule-editor.tsx`, `app/month-calendar.tsx`, `app/calendar-editor.tsx`, `app/form-preview.tsx`.
 
-`powershell -NoProfile -File scripts/word-qa.ps1` optionally opens the synthetic samples read-only in an installed Microsoft Word, measures pagination and exports PDFs. In this implementation environment Word COM could not start (`0x80070520`: a specified logon session does not exist). Actual Word rendering, page count and physical printing therefore remain unverified. The HTML preview is approximate; long names can wrap. Inspect both samples in Word and print at actual size before official use.
+Updated production modules: `app/page.tsx`, `app/globals.css`, `app/attendance-review.tsx`, `app/export-review.tsx`, `lib/model.ts`, `lib/attendance.ts`, `lib/issues.ts`, `lib/csv-prompt.ts`, `lib/word.ts`. The original `lib/word-template.ts` remains unchanged.
 
-See [CHANGELOG.md](CHANGELOG.md) for release changes.
+QA changes: new `tests/schedules-events.test.ts`, `scripts/qa-fixtures.ts`, `scripts/preview-qa.mjs`; updated prompt/model/attendance-document regression tests, browser QA, DOCX fixture generator and optional Word QA script. Package/lockfile versions, README and changelog are updated without new dependencies.
+
+See [CHANGELOG.md](CHANGELOG.md) for release history.

@@ -1,12 +1,12 @@
 $ErrorActionPreference = 'Stop'
-$qaDirectory = Join-Path (Split-Path $PSScriptRoot -Parent) 'artifacts\qa'
+$qaDirectory = Join-Path (Split-Path $PSScriptRoot -Parent) 'artifacts\qa\v1.2.0'
 $qaWord = $null
 try {
     $qaWord = New-Object -ComObject Word.Application
     $qaWord.Visible = $false
     $qaWord.DisplayAlerts = 0
     $qaWord.AutomationSecurity = 3
-    $results = foreach ($fileName in @('DTR-QA-2026-07.docx', 'DTR-QA-2028-02.docx')) {
+    $results = foreach ($fileName in @('DTR-QA-A-November-2026-transition.docx', 'DTR-QA-B-February-2028-leap-year.docx', 'DTR-QA-C-Mixed-exceptions.docx')) {
         $documentPath = Join-Path $qaDirectory $fileName
         $qaDocument = $null
         try {

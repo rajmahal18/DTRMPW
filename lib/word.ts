@@ -1,23 +1,28 @@
 import {template} from './word-template.ts';
 import {dateKey,dayStatus,daysInMonth,monthName,type Config} from './model.ts';
-import {assess,blank,scheduleValid,total,exportDecision,type Records} from './attendance.ts';
+import {blank,exportDecision,type Records} from './attendance.ts';
+import {eventMerge} from './calendar.ts';
 const enc=new TextEncoder();
 const esc=(s:string)=>s.replace(/[\x00-\x08\x0B\x0C\x0E-\x1F\uFFFE\uFFFF]/g,'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&apos;'}[c]!));
 const fill=(xml:string,values:Record<string,string>)=>xml.replace(/\{\{([A-Z0-9_]+)\}\}/g,(_,k:string)=>esc(values[k]??''));
 const cells=template.row.match(/<w:tc(?:\s[^>]*)?>[\s\S]*?<\/w:tc>/g)!;
 const width=(s:string)=>Number(s.match(/<w:tcW w:w="(\d+)"/)?.[1]);
-function merged(start:number,span:number,label:string){return fill(template.merged.replace(/(<w:tcW w:w=")\d+/,`$1${cells.slice(start,start+span).reduce((a,c)=>a+width(c),0)}`).replace(/(<w:gridSpan w:val=")\d+/,`$1${span}`),{LABEL:label});}
+function merged(start:number,span:number,label:string,vertical?:'restart'|'continue'){
+ let cell=template.merged.replace(/(<w:tcW w:w=")\d+/,`$1${cells.slice(start,start+span).reduce((a,c)=>a+width(c),0)}`).replace(/(<w:gridSpan w:val=")\d+/,`$1${span}`);
+ if(vertical)cell=cell.replace('</w:tcPr>',`<w:vMerge w:val="${vertical}"/><w:vAlign w:val="center"/></w:tcPr>`);
+ return fill(cell,{LABEL:vertical==='continue'?'':label});
+}
 export function documentXml(c:Config,records:Records){
  const count=daysInMonth(c.year,c.month), rows:string[]=[];
  for(let d=1;d<=31;d++){
-  const valid=d<=count,k=dateKey(c.year,c.month,d),a=records[k]??blank(k),s=valid?dayStatus(c,d):null,u=valid?assess(c,d,a).deficit:null;
-  const vals=[valid?String(d):'',valid?a.am_in:'',valid?a.am_out:'',valid?a.pm_in:'',valid?a.pm_out:'',u!==null&&u>0?String(Math.floor(u/60)):'',u!==null&&u>0?String(u%60):''];
+  const valid=d<=count,k=dateKey(c.year,c.month,d),a=records[k]??blank(k),s=valid?dayStatus(c,d):null;
+  const group=eventMerge(c,d),vertical=group.span>1?(group.continuation?'continue':'restart'):undefined;
+  const vals=[valid?String(d):'',valid?a.am_in:'',valid?a.am_out:'',valid?a.pm_in:'',valid?a.pm_out:'','',''];
   const cell=(i:number)=>fill(cells[i],{['CELL'+i]:vals[i]});
-  const middle=s?.scope==='all'?merged(1,4,s.label):(s?.scope==='am'?merged(1,2,s.label):cell(1)+cell(2))+(s?.scope==='pm'?merged(3,2,s.label):cell(3)+cell(4));
+  const middle=s?.scope==='all'?merged(1,4,s.label,vertical):(s?.scope==='am'?merged(1,2,s.label,vertical):cell(1)+cell(2))+(s?.scope==='pm'?merged(3,2,s.label,vertical):cell(3)+cell(4));
   rows.push(template.row.slice(0,template.row.indexOf(cells[0]))+cell(0)+middle+cell(5)+cell(6)+'</w:tr>');
  }
- const t=total(c,records);
- const values={EMPLOYEE:c.employee.name.trim().toUpperCase(),POSITION:c.employee.position.trim(),SIGNATORY:c.signatory.name.trim().toUpperCase(),SIGN_POSITION:c.signatory.position.trim(),PERIOD:`${monthName(c.month).toUpperCase()} ${c.year}`,HOURS:scheduleValid(c)?`${c.schedule.hours[0]}–${c.schedule.hours[1]} / ${c.schedule.hours[2]}–${c.schedule.hours[3]}`:'',TOTAL_H:!t.unresolved?String(Math.floor(t.sum/60)):'',TOTAL_M:!t.unresolved?String(t.sum%60):''};
+ const values={EMPLOYEE:c.employee.name.trim().toUpperCase(),POSITION:'(Name)',SIGNATORY:c.signatory.name.trim().toUpperCase(),SIGN_POSITION:c.signatory.position.trim(),PERIOD:`${monthName(c.month).toUpperCase()} ${c.year}`,HOURS:'',TOTAL_H:'',TOTAL_M:''};
  return '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'+fill(template.document,values).replaceAll('<!--DTR_ROWS-->',()=>rows.join(''));
 }
 // Store-only ZIP writer (standard PKZIP, UTF-8 filenames, CRC32). No external service or dependency.

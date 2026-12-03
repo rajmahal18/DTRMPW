@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {initialConfig, dateKey, daysInMonth, dayStatus, type Config, type Attendance} from '../lib/model.ts';
+import {initialConfig, dateKey, daysInMonth, dayStatus, monthName, type Config, type Attendance} from '../lib/model.ts';
 import {buildCsvPrompt} from '../lib/csv-prompt.ts';
 import {validateChronology, importCsv, blank, assess, total, validateMonth, exportDecision, mergeImport, type Records} from '../lib/attendance.ts';
 import {buildDocx, documentXml} from '../lib/word.ts';
@@ -16,36 +16,32 @@ const record = (times: string[], date = '2026-11-03'): Attendance => ({date, am_
 for (const [year, month, days] of [[2027, 2, 28], [2028, 2, 29], [2026, 4, 30], [2026, 12, 31]]) {
   test(`prompt reporting period ${year}-${month} has ${days} calendar dates`, () => {
     const c = {...config, year, month}, prompt = buildCsvPrompt(c);
-    assert.ok(prompt.includes(`Start date: ${dateKey(year, month, 1)}`));
-    assert.ok(prompt.includes(`End date: ${dateKey(year, month, days)}`));
-    assert.ok(prompt.includes(`Expected number of calendar dates: ${days}`));
+    assert.ok(prompt.includes(`${monthName(month)} ${year}`));
+    assert.ok(prompt.includes('Include every calendar date of the month.'));
+    assert.equal(daysInMonth(year,month),days);
     assert.ok(!prompt.includes('[DYNAMIC'));
   });
 }
 test('prompt updates immediately with configuration and excludes all personal data', () => {
   const first = buildCsvPrompt(config);
-  assert.match(first, /Reporting month: November 2026/);
-  assert.match(first, /08:00–12:00/);
-  assert.match(first, /13:00–17:00/);
+  assert.match(first, /reports for November 2026/);
+  assert.ok(!first.includes('08:00'));
   const next = buildCsvPrompt({...config, month: 2, year: 2028, schedule: {...config.schedule, hours: ['07:00', '11:00', '12:30', '16:30']}});
   assert.notEqual(next, first);
   assert.match(next, /February 2028/);
-  assert.match(next, /07:00–11:00/);
+  assert.ok(!next.includes('07:00'));
   for (const value of [config.employee.name, config.employee.position, config.office, config.signatory.name, config.signatory.position]) assert.ok(!first.includes(value));
 });
-test('prompt supplies no default prescribed hours for empty or incomplete sessions', () => {
+test('simplified prompt excludes prescribed hours for empty or incomplete sessions', () => {
   const prompt = buildCsvPrompt({...config, schedule: {...config.schedule, hours: ['', '', '', '']}});
-  assert.equal((prompt.match(/no prescribed schedule has been supplied/g) ?? []).length, 2);
-  assert.match(buildCsvPrompt({...config, schedule: {...config.schedule, hours: ['08:00', '', '', '']}}), /configured session is incomplete or invalid/);
+  assert.equal(prompt,buildCsvPrompt(config));
+  assert.equal(buildCsvPrompt({...config, schedule: {...config.schedule, hours: ['08:00', '', '', '']}}),prompt);
 });
-test('prompt contains complete format, reconciliation, source verification and output instructions', () => {
+test('prompt contains the canonical source context, reconciliation and output instructions', () => {
   const prompt = buildCsvPrompt(config);
-  for (const text of ['Attend. Report', 'Timecard Report', 'continuation row', 'side by side',
-    'am_in: Select the earliest', 'am_out: Select the latest', 'pm_in: Select the earliest', 'pm_out: Select the latest',
-    'am_in ≤ am_out ≤ pm_in ≤ pm_out', 'intermediate fields are empty', 'date,am_in,am_out,pm_in,pm_out',
-    'Never output a row containing an unresolved chronological inversion', '12:00 AM to 00:00',
-    'Do not automatically remove attendance punches', 'different employees', 'Example 8', 'After the CSV',
-    'not proof that the selected record is officially authoritative', 'Do not simply sort all four timestamps']) assert.ok(prompt.includes(text), text);
+  for(const text of ['MPW Attendance Report','Division Timecard Report','misleading IN/OUT labels',
+    'earlier arrivals and later departures','Ensure chronological order','Never invent timestamps',
+    'date,am_in,am_out,pm_in,pm_out','Briefly flag uncertain interpretations'])assert.ok(prompt.includes(text),text);
 });
 
 const chronologicalCases: [string, string[], 'valid' | 'error' | 'warning'][] = [
@@ -79,9 +75,9 @@ test('every preceding populated field is compared and implicated fields are iden
   assert.ok(issues.some(i => i.fields.includes('am_in') && i.fields.includes('pm_out')));
   assert.ok(issues.some(i => i.fields.includes('am_in') && i.fields.includes('pm_in')));
 });
-test('unusual session assignments are warnings using configured boundaries, never blocking errors', () => {
+test('removed office-hour inputs no longer produce standard workflow warnings', () => {
   const r = assess(config, 3, record(['14:00', '15:00', '16:00', '18:00']));
-  assert.ok(r.details.some(i => i.code === 'SESSION_REVIEW' && i.severity === 'warning'));
+  assert.ok(!r.details.some(i => i.code === 'SESSION_REVIEW'));
   assert.ok(!r.details.some(i => i.severity === 'error'));
   const noHours = {...config, schedule: {...config.schedule, hours: ['', '', '', ''] as Config['schedule']['hours']}};
   assert.ok(!assess(noHours, 3, record(['14:00', '15:00', '16:00', '18:00'])).details.some(i => i.code === 'SESSION_REVIEW'));

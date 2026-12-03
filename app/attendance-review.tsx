@@ -33,14 +33,15 @@ export function AttendanceReview({config: c, records, setRecord, filter, setFilt
           <div className="attendance-times">{fields.map((f, j) => {
             const invalid = errors.some(i => i.fields.includes(f));
             const hidden = s?.scope === 'all' || s?.scope === (j < 2 ? 'am' : 'pm');
-            return <label key={f}><span>{fieldLabels[f]}{hidden ? ' (hidden)' : ''}</span>
+            const hints=['Arrival at work','Departure for lunch','Return from lunch','Departure from work'];
+            return <label key={f} title={hints[j]}><span>{['AM In','AM Out','PM In','PM Out'][j]}{hidden ? ' (hidden)' : ''}</span>
               <input aria-label={`${date} ${f}`} aria-invalid={invalid || undefined} aria-describedby={`${date}-issues`}
-                type="time" value={a[f]} onChange={e => setRecord(date, f, e.target.value)}/></label>;
+                title={fieldLabels[f]+': '+hints[j]} type="time" value={a[f]} onChange={e => setRecord(date, f, e.target.value)}/></label>;
           })}</div>
-          <div className="attendance-result">{r.deficit !== null ? `${Math.floor(r.deficit / 60)}h ${r.deficit % 60}m` : '—'}</div>
-          <div id={`${date}-issues`} className="row-issues"><span className={errors.length ? 'issue-error' : 'muted'}>{stateLabel}</span>
-            {r.details.map((issue, i) => <p key={i} className={issue.severity === 'error' ? 'issue-error' : 'issue-warning'}>
-              <b>{issue.severity === 'error' ? 'Error' : 'Review'}:</b> {issue.message}</p>)}
+          <div className={`attendance-result ${errors.length?'issue-error':''}`}><small>Status</small>{stateLabel}</div>
+          <div id={`${date}-issues`} className="row-issues">
+            {errors.map((issue,i)=><p key={i} className="issue-error">{issue.message}</p>)}
+            {warnings.length>0&&<details><summary>Review notes</summary>{warnings.map((issue,i)=><p key={i}>{issue.message}</p>)}</details>}
           </div>
         </div>;
       })}

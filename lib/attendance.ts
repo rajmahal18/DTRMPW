@@ -1,5 +1,6 @@
 import {dateKey, daysInMonth, dayStatus, type Config, type Attendance} from './model.ts';
 import {issue, type AttendanceIssue, type TimeField} from './issues.ts';
+import {scheduleErrors} from './schedules.ts';
 export type {TimeField, AttendanceIssue};
 export const fields = ['am_in', 'am_out', 'pm_in', 'pm_out'] as const;
 export const fieldLabels = {am_in: 'AM arrival', am_out: 'AM departure', pm_in: 'PM arrival', pm_out: 'PM departure'};
@@ -88,6 +89,7 @@ export function importCsv(raw: string, c: Config) {
     structuralIssues,
     issues: structuralIssues.length ? structuralIssues : sourceDates.flatMap(k => assess(c, Number(k.slice(-2)), records[k]).details),
     sourceDates,
+    emptyExtraction:!structuralIssues.length&&sourceDates.length>0&&!sourceDates.some(date=>fields.some(f=>records[date]?.[f])),
   });
   let rows: string[][];
   try {rows = parseRows(extractCsv(raw));}
@@ -145,25 +147,10 @@ export function assess(c: Config, d: number, a: Attendance) {
     'Confirm the intended date status against the source before export, or change the calendar exception.',
     a.date, hidden, Object.fromEntries(hidden.map(f => [f, a[f]]))));
   if (missing.length) details.push(issue('MISSING_PUNCHES', 'warning',
-    `${fields.some(f => a[f]) ? 'Incomplete attendance' : 'Attendance missing'}: ${missing.map(f => fieldLabels[f]).join(', ')}. Undertime is unavailable.`,
+    `${fields.some(f => a[f]) ? 'Incomplete attendance' : 'Attendance missing'}: ${missing.map(f => fieldLabels[f]).join(', ')}.`,
     'Verify the source. Leave unrecorded punches blank; blank attendance is not classified as absence.', a.date, missing));
   let deficit = 0;
   const valid = scheduleValid(c), errors = details.some(i => i.severity === 'error');
-  if (valid) {
-    // Use supplied session boundaries only; unusual times remain valid source data.
-    const amStart = minutes(c.schedule.hours[0])!, amEnd = minutes(c.schedule.hours[1])!;
-    const pmStart = minutes(c.schedule.hours[2])!, pmEnd = minutes(c.schedule.hours[3])!;
-    const unusual = fields.filter(f => {
-      const value = minutes(a[f]);
-      if (value === null) return false;
-      return f === 'am_in' ? value >= pmStart : f === 'am_out' ? value > pmEnd :
-        f === 'pm_in' ? value < amStart : value <= amEnd;
-    });
-    if (unusual.length) details.push(issue('SESSION_REVIEW', 'warning',
-      'Recorded times fall outside the corresponding prescribed session. Verify the session assignment; source times are retained.',
-      'Check the original IN/OUT direction. Unusual hours alone are not an error.', a.date, unusual,
-      Object.fromEntries(unusual.map(f => [f, a[f]]))));
-  }
   if (valid && !errors && !missing.length && required.length) {
     for (const i of [0, 2]) {
       if (!required.includes(fields[i])) continue;
@@ -187,18 +174,21 @@ export function total(c: Config, records: Records) {
   return {sum, unresolved};
 }
 export function validateMonth(c: Config, records: Records) {
-  const dates = Array.from({length: daysInMonth(c.year, c.month)}, (_, i) => {
+  const validPeriod=Number.isInteger(c.month)&&c.month>=1&&c.month<=12&&Number.isInteger(c.year)&&c.year>=1980&&c.year<=2100;
+  const dates = Array.from({length: validPeriod?daysInMonth(c.year, c.month):0}, (_, i) => {
     const date = dateKey(c.year, c.month, i + 1), record = records[date] ?? blank(date);
     return {date, record, ...assess(c, i + 1, record)};
   });
   const issues = dates.flatMap(d => d.details);
-  for (const [label, value] of [['Employee name', c.employee.name], ['Employee position', c.employee.position],
+  if(!validPeriod)issues.push(issue('REQUIRED_CONFIG','error','Select a valid reporting month and year.','Return to Details and select the reporting period.'));
+  for (const [label, value] of [['Employee name', c.employee.name],
     ['Signatory name', c.signatory.name], ['Signatory position', c.signatory.position]]) {
     if (!value.trim()) issues.push(issue('REQUIRED_CONFIG', 'error', `${label} is required.`, 'Complete Employee & signatory details.'));
   }
-  if (!scheduleValid(c)) issues.push(issue('OFFICE_HOURS', 'warning',
-    'Prescribed office hours are missing, incomplete or out of order. Undertime cannot be computed.',
-    'Set valid prescribed hours, or confirm export with undertime left blank.'));
+  for(const message of scheduleErrors(c))issues.push(issue('SCHEDULE','error',message,'Return to Schedule and correct the effective dates or working weekdays.'));
+  if(!dates.some(d=>fields.some(f=>d.record[f])))issues.push(issue('EMPTY_ATTENDANCE','warning',
+    'No attendance timestamps were found in the imported CSV.',
+    'If the source reports show punches, retry extraction or enter verified records manually. Confirm only if an empty DTR is intended.'));
   const prefix = dateKey(c.year, c.month, 1).slice(0, 7) + '-';
   for (const [key, a] of Object.entries(records)) {
     if (!key.startsWith(prefix)) continue;
@@ -211,6 +201,7 @@ export function validateMonth(c: Config, records: Records) {
     recordedDates: dates.filter(d => fields.some(f => d.record[f])).length,
     completeRecords: dates.filter(d => fields.every(f => !!d.record[f])).length,
     incompleteRecords: dates.filter(d => d.required.some(f => !d.record[f])).length,
+    specialDates:dates.filter(d=>!!dayStatus(c,Number(d.date.slice(-2)))).length,
     errors: errors.length, warnings: warnings.length,
   }};
 }

@@ -1,5 +1,18 @@
 # Changelog
 
+## 1.2.0 — 2026-12-03
+
+- Replaced the permanent single-page workspace/side preview with Details, Schedule, Calendar, Import, Review and Download steps, including compact horizontal progress, consistent navigation and guarded entry to Download.
+- Simplified Details to employee name, signatory name/designation and reporting period. Restored literal `(Name)` in both Word copies; employee designation/office are no longer printed. Existing saved names/signatories remain compatible.
+- Added four-day, five-day, custom and within-month changing schedules, with inclusive effective dates and live calendar previews. New users default to Monday–Friday; explicit exceptions override each date's effective schedule.
+- Added inclusive calendar ranges, shared travel references, exact custom remarks and explicit event grouping. Preview and DOCX merge only related consecutive dates, including partial-day groups, while keeping day and undertime cells separate.
+- Replaced the long master prompt with the exact concise MPW-primary/Division-supplementary canonical text and dynamic month/year. Added manual Open ChatGPT action and expandable clipboard fallback without image upload or automatic data transfer.
+- Retained independent CSV/chronology validation and manual editing, added explicit empty-extraction feedback and internal correction provenance, and simplified review summaries/warnings.
+- Removed prescribed-hours inputs, undertime estimates and office-hour-only warnings from standard workflow. Document office hours, daily undertime and totals stay blank. Legacy pure calculation helpers remain internally available.
+- Preserved raw punches through schedule/exception edits, added confirmed period resets and new-DTR actions, and migrated existing preference data without persisting attendance, exceptions or transition dates.
+- Expanded schedule/event/document and wizard/browser QA; generated three synthetic sample DOCX files and supplementary HTML previews. Original template XML/styles/section settings remain unchanged.
+- Submitted November 2026 reference DOCX was unavailable. Word COM rendering failed with `0x80070520`; actual Word pagination and physical printing remain unverified. No dependencies, APIs, database or paid services added.
+
 ## 1.1.1 — 2026-12-03
 
 - Added high-priority best-effort transcription instructions for ordinary cellphone photographs with rotation, perspective, lighting and clarity imperfections.
